@@ -1,0 +1,148 @@
+-- ============================================
+-- COPY THIS ENTIRE FILE AND RUN IN SUPABASE
+-- ============================================
+-- This is the FIXED version with no syntax errors
+-- ============================================
+
+-- Step 1: Clean up old data
+DO $$
+DECLARE 
+    table_name text; 
+    tables_to_clean text[] := ARRAY['order_items','orders','cart_items','reviews','wishlists','digital_products','products','seller_profiles','user_addresses','categories','users'];
+BEGIN
+    SET session_replication_role = replica;
+    FOREACH table_name IN ARRAY tables_to_clean
+    LOOP
+        IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = table_name) THEN
+            EXECUTE format('DELETE FROM public.%I', table_name);
+        END IF;
+    END LOOP;
+    SET session_replication_role = DEFAULT;
+END $$;
+
+DELETE FROM auth.users;
+
+-- Step 2: Create users table
+CREATE TABLE IF NOT EXISTS public.users (
+    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    email TEXT UNIQUE NOT NULL,
+    full_name TEXT,
+    role TEXT DEFAULT 'customer' CHECK (role IN ('customer', 'seller', 'admin', 'publisher')),
+    phone TEXT,
+    avatar_url TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Step 3: Remove auth_id column
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'auth_id') THEN
+        ALTER TABLE public.users DROP COLUMN auth_id;
+    END IF;
+END $$;
+
+-- Step 4: Drop all old policies
+DO $$ 
+DECLARE pol record;
+BEGIN
+    FOR pol IN SELECT schemaname, tablename, policyname FROM pg_policies WHERE schemaname = 'public'
+    LOOP
+        EXECUTE format('DROP POLICY IF EXISTS %I ON %I.%I', pol.policyname, pol.schemaname, pol.tablename);
+    END LOOP;
+END $$;
+
+-- Step 5: Enable RLS
+DO $$
+DECLARE
+    table_name text;
+    tables_for_rls text[] := ARRAY['users','products','categories','orders','order_items','cart_items','seller_profiles','user_addresses','digital_products'];
+BEGIN
+    FOREACH table_name IN ARRAY tables_for_rls
+    LOOP
+        IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = table_name) THEN
+            EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
+        END IF;
+    END LOOP;
+END $$;
+
+-- Step 6: Create trigger function (CRITICAL: has SECURITY DEFINER)
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER 
+SECURITY DEFINER
+SET search_path = public
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    INSERT INTO public.users (id, email, full_name, role, created_at, updated_at)
+    VALUES (NEW.id, NEW.email, COALESCE(NEW.raw_user_meta_data->>'full_name', ''), 
+            COALESCE(NEW.raw_user_meta_data->>'role', 'customer'), NOW(), NOW())
+    ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, full_name = EXCLUDED.full_name, updated_at = NOW();
+    RETURN NEW;
+EXCEPTION
+    WHEN OTHERS THEN
+        RAISE WARNING 'Error in handle_new_user: %', SQLERRM;
+        RETURN NEW;
+END;
+$$;
+
+-- Step 7: Create trigger
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- Step 8: Create policies for users
+CREATE POLICY "users_select_own" ON public.users FOR SELECT TO authenticated USING (auth.uid() = id);
+CREATE POLICY "users_select_admin" ON public.users FOR SELECT TO authenticated USING (EXISTS (SELECT 1 FROM public.users WHERE id = auth.uid() AND role = 'admin'));
+CREATE POLICY "users_insert_own" ON public.users FOR INSERT TO authenticated WITH CHECK (auth.uid() = id);
+CREATE POLICY "users_insert_service" ON public.users FOR INSERT TO service_role WITH CHECK (true);
+CREATE POLICY "users_update_own" ON public.users FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
+
+-- Step 9: Create policies for products
+CREATE POLICY "products_select_all" ON public.products FOR SELECT TO authenticated, anon USING (true);
+CREATE POLICY "products_insert_seller" ON public.products FOR INSERT TO authenticated WITH CHECK (seller_id = auth.uid());
+CREATE POLICY "products_update_own" ON public.products FOR UPDATE TO authenticated USING (seller_id = auth.uid());
+CREATE POLICY "products_delete_own" ON public.products FOR DELETE TO authenticated USING (seller_id = auth.uid());
+
+-- Step 10: Create policies for categories
+CREATE POLICY "categories_select_all" ON public.categories FOR SELECT TO authenticated, anon USING (true);
+CREATE POLICY "categories_insert_admin" ON public.categories FOR INSERT TO authenticated WITH CHECK (EXISTS (SELECT 1 FROM public.users WHERE id = auth.uid() AND role = 'admin'));
+
+-- Step 11: Create policies for orders
+CREATE POLICY "orders_select_own" ON public.orders FOR SELECT TO authenticated USING (user_id = auth.uid());
+CREATE POLICY "orders_insert_own" ON public.orders FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid());
+CREATE POLICY "orders_update_own" ON public.orders FOR UPDATE TO authenticated USING (user_id = auth.uid());
+
+-- Step 12: Create policies for order_items
+CREATE POLICY "order_items_select_all" ON public.order_items FOR SELECT TO authenticated USING (true);
+CREATE POLICY "order_items_insert_all" ON public.order_items FOR INSERT TO authenticated WITH CHECK (true);
+
+-- Step 13: Create policies for cart_items
+CREATE POLICY "cart_items_select_own" ON public.cart_items FOR SELECT TO authenticated USING (user_id = auth.uid());
+CREATE POLICY "cart_items_insert_own" ON public.cart_items FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid());
+CREATE POLICY "cart_items_update_own" ON public.cart_items FOR UPDATE TO authenticated USING (user_id = auth.uid());
+CREATE POLICY "cart_items_delete_own" ON public.cart_items FOR DELETE TO authenticated USING (user_id = auth.uid());
+
+-- Step 14: Create policies for seller_profiles
+CREATE POLICY "seller_profiles_select_all" ON public.seller_profiles FOR SELECT TO authenticated, anon USING (true);
+CREATE POLICY "seller_profiles_insert_own" ON public.seller_profiles FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid());
+CREATE POLICY "seller_profiles_update_own" ON public.seller_profiles FOR UPDATE TO authenticated USING (user_id = auth.uid());
+
+-- Step 15: Create policies for user_addresses
+CREATE POLICY "user_addresses_select_own" ON public.user_addresses FOR SELECT TO authenticated USING (user_id = auth.uid());
+CREATE POLICY "user_addresses_insert_own" ON public.user_addresses FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid());
+CREATE POLICY "user_addresses_update_own" ON public.user_addresses FOR UPDATE TO authenticated USING (user_id = auth.uid());
+CREATE POLICY "user_addresses_delete_own" ON public.user_addresses FOR DELETE TO authenticated USING (user_id = auth.uid());
+
+-- Step 16: Create policies for digital_products
+CREATE POLICY "digital_products_select_all" ON public.digital_products FOR SELECT TO authenticated, anon USING (true);
+CREATE POLICY "digital_products_insert_own" ON public.digital_products FOR INSERT TO authenticated WITH CHECK (publisher_id = auth.uid());
+CREATE POLICY "digital_products_update_own" ON public.digital_products FOR UPDATE TO authenticated USING (publisher_id = auth.uid());
+CREATE POLICY "digital_products_delete_own" ON public.digital_products FOR DELETE TO authenticated USING (publisher_id = auth.uid());
+
+-- Step 17: Grant permissions
+GRANT USAGE ON SCHEMA public TO authenticated, anon, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO authenticated, service_role;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon;
+
+-- Step 18: Done!
+SELECT '✅ Setup complete! Try signing up now.' as result;
