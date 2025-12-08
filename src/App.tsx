@@ -45,10 +45,8 @@ import { PaymentShippingTest } from './components/PaymentShippingTest';
 import { QuickFixPanel } from './components/QuickFixPanel';
 import { DatabaseDiagnostic } from './components/DatabaseDiagnostic';
 import { AdminUserSetup } from './components/AdminUserSetup';
-import { AdminSetupGuide } from './components/AdminSetupGuide';
 import { UserCleanupTool } from './components/UserCleanupTool';
 import { LoginDiagnostic } from './components/LoginDiagnostic';
-import { AdminDiagnostic } from './components/AdminDiagnostic';
 import { SignupLoginFixer } from './components/SignupLoginFixer';
 import { AutoUserFixer } from './components/AutoUserFixer';
 import { EmergencyLoginFix } from './components/EmergencyLoginFix';
@@ -214,14 +212,10 @@ export default function App() {
         return <DatabaseDiagnostic />;
       case 'admin-setup':
         return <AdminUserSetup />;
-      case 'admin-setup-guide':
-        return <AdminSetupGuide />;
       case 'user-cleanup':
         return <UserCleanupTool />;
       case 'login-diagnostic':
         return <LoginDiagnostic />;
-      case 'admin-diagnostic':
-        return <AdminDiagnostic onPageChange={handlePageChange} />;
       case 'signup-fixer':
         return <SignupLoginFixer onPageChange={handlePageChange} />;
       case 'emergency-fix':
@@ -245,7 +239,7 @@ export default function App() {
     }
   };
 
-  const showHeaderFooter = !['login', 'dashboard', 'admin', 'logo', 'simple-logo', 'sell', 'terms', 'how-it-works', 'seller-guidelines', 'returns', 'shipping', 'privacy', 'cookies', 'help', 'checkout', 'order-confirmation', 'digital-products', 'digital-product-detail', 'publish-digital-product', 'diagnostics', 'test-order', 'quick-fix', 'db-diagnostic', 'admin-setup', 'admin-setup-guide', 'user-cleanup', 'login-diagnostic', 'admin-diagnostic', 'signup-fixer', 'emergency-fix', 'signup-diagnostic', 'signup-fix', 'fk-violations-fix', 'fresh-start', 'migration-guide', 'signup-debugger', 'publisher-diagnostic'].includes(currentPage);
+  const showHeaderFooter = !['login', 'dashboard', 'admin', 'logo', 'simple-logo', 'sell', 'terms', 'how-it-works', 'seller-guidelines', 'returns', 'shipping', 'privacy', 'cookies', 'help', 'checkout', 'order-confirmation', 'digital-products', 'digital-product-detail', 'publish-digital-product', 'diagnostics', 'test-order', 'quick-fix', 'db-diagnostic', 'admin-setup', 'user-cleanup', 'login-diagnostic', 'signup-fixer', 'emergency-fix', 'signup-diagnostic', 'signup-fix', 'fk-violations-fix', 'fresh-start', 'migration-guide', 'signup-debugger', 'publisher-diagnostic'].includes(currentPage);
   const showNavigationTabs = ['home', 'products', 'cart', 'orders', 'account', 'product-detail', 'digital-products', 'digital-product-detail'].includes(currentPage);
 
   // Show loading screen while app initializes
