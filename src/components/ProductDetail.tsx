@@ -7,6 +7,9 @@ import { Badge } from './ui/badge';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { useCart } from '../lib/CartContext';
 import { productAPI, Product } from '../lib/api';
+import { useAuth } from '../lib/AuthContext';
+import { Textarea } from './ui/textarea';
+import { toast } from 'sonner';
 
 interface ProductDetailProps {
   productId?: string;
@@ -15,17 +18,23 @@ interface ProductDetailProps {
 
 export function ProductDetail({ productId, onPageChange }: ProductDetailProps) {
   const { addToCart } = useCart();
+  const { user } = useAuth();
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [isFavorite, setIsFavorite] = useState(false);
+  const [reviews, setReviews] = useState<any[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [newReview, setNewReview] = useState({ rating: 5, comment: '' });
+  const [submittingReview, setSubmittingReview] = useState(false);
 
   // Load product data when component mounts or productId changes
   useEffect(() => {
     if (productId) {
       loadProduct(productId);
+      loadReviews(productId);
     }
   }, [productId]);
 
@@ -34,12 +43,53 @@ export function ProductDetail({ productId, onPageChange }: ProductDetailProps) {
     setError(null);
     try {
       const productData = await productAPI.getProduct(id);
+      console.log('📦 Loaded product data:', productData);
+      console.log('📦 Product images:', productData.images);
+      console.log('📦 Images type:', typeof productData.images);
+      console.log('📦 Is array?', Array.isArray(productData.images));
+      console.log('📦 Images length:', Array.isArray(productData.images) ? productData.images.length : 'N/A');
       setProduct(productData);
+      setCurrentImageIndex(0); // Reset to first image
     } catch (err) {
       setError('Failed to load product');
       console.error('Error loading product:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadReviews = async (productId: string) => {
+    setReviewsLoading(true);
+    try {
+      console.log('📥 Loading reviews for product:', productId);
+      const { supabase } = await import('../lib/supabaseClient');
+      const { data, error } = await supabase
+        .from('reviews')
+        .select(`
+          *,
+          users (
+            first_name,
+            last_name,
+            email
+          )
+        `)
+        .eq('product_id', productId)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('❌ Error loading reviews:', error);
+        console.error('Error details:', JSON.stringify(error, null, 2));
+        setReviews([]);
+      } else {
+        console.log('✅ Loaded reviews:', data);
+        console.log('✅ Reviews count:', data?.length || 0);
+        setReviews(data || []);
+      }
+    } catch (err) {
+      console.error('❌ Error loading reviews:', err);
+      setReviews([]);
+    } finally {
+      setReviewsLoading(false);
     }
   };
 
@@ -51,36 +101,6 @@ export function ProductDetail({ productId, onPageChange }: ProductDetailProps) {
       console.error('Failed to add to cart:', error);
     }
   };
-
-  const reviews = [
-    {
-      id: 1,
-      name: 'Sarah Johnson',
-      rating: 5,
-      date: '2024-02-15',
-      comment: 'Absolutely beautiful! The craftsmanship is incredible and the colors are even more vibrant in person.',
-      verified: true,
-      helpful: 12
-    },
-    {
-      id: 2,
-      name: 'Michael Chen',
-      rating: 5,
-      date: '2024-02-10',
-      comment: 'Perfect for my cultural presentation. The quality exceeded my expectations.',
-      verified: true,
-      helpful: 8
-    },
-    {
-      id: 3,
-      name: 'Emma Thompson',
-      rating: 4,
-      date: '2024-02-08',
-      comment: 'Great product, shipping took a bit longer than expected but worth the wait.',
-      verified: true,
-      helpful: 5
-    }
-  ];
 
   const relatedProducts = [
     {
@@ -108,6 +128,64 @@ export function ProductDetail({ productId, onPageChange }: ProductDetailProps) {
   const decreaseQuantity = () => {
     if (quantity > 1) {
       setQuantity(prev => prev - 1);
+    }
+  };
+
+  const handleReviewSubmit = async () => {
+    if (!user) {
+      toast.error('Please log in to submit a review');
+      return;
+    }
+    if (!product) return;
+    
+    if (!newReview.comment.trim()) {
+      toast.error('Please write a review comment');
+      return;
+    }
+    
+    setSubmittingReview(true);
+    try {
+      console.log('📝 Submitting review:', {
+        product_id: product.id,
+        user_id: user.id,
+        rating: newReview.rating,
+        comment: newReview.comment
+      });
+      
+      const { supabase } = await import('../lib/supabaseClient');
+      const { data, error } = await supabase
+        .from('reviews')
+        .insert([
+          {
+            product_id: product.id,
+            user_id: user.id,
+            rating: newReview.rating,
+            comment: newReview.comment,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString()
+          }
+        ])
+        .select();
+
+      if (error) {
+        console.error('❌ Error submitting review:', error);
+        console.error('Error details:', JSON.stringify(error, null, 2));
+        toast.error(`Failed to submit review: ${error.message}`);
+      } else {
+        console.log('✅ Review submitted successfully:', data);
+        toast.success('Review submitted successfully!');
+        setNewReview({ rating: 5, comment: '' });
+        // Reload both reviews and product data to update count
+        await Promise.all([
+          loadReviews(product.id),
+          loadProduct(product.id)
+        ]);
+      }
+    } catch (err: any) {
+      console.error('❌ Error submitting review:', err);
+      toast.error(`Failed to submit review: ${err.message || 'Unknown error'}`);
+    } finally {
+      setSubmittingReview(false);
     }
   };
 
@@ -156,9 +234,10 @@ export function ProductDetail({ productId, onPageChange }: ProductDetailProps) {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 mb-12">
           {/* Product Images */}
           <div className="space-y-4">
+            {/* Main Image */}
             <div className="relative bg-white rounded-lg overflow-hidden">
               <ImageWithFallback
-                src={product.image}
+                src={product.images && product.images.length > 0 ? product.images[currentImageIndex] : product.image}
                 alt={product.name}
                 className="w-full h-96 lg:h-[500px] object-cover"
               />
@@ -169,7 +248,51 @@ export function ProductDetail({ productId, onPageChange }: ProductDetailProps) {
               >
                 <Heart className={`h-5 w-5 ${isFavorite ? 'text-red-500 fill-current' : 'text-gray-600'}`} />
               </button>
+
+              {/* Navigation Arrows - only show if multiple images */}
+              {product.images && product.images.length > 1 && (
+                <>
+                  <button
+                    onClick={() => setCurrentImageIndex((prev) => (prev === 0 ? product.images!.length - 1 : prev - 1))}
+                    className="absolute left-4 top-1/2 transform -translate-y-1/2 bg-white/80 hover:bg-white p-2 rounded-full transition-colors"
+                  >
+                    <ChevronLeft className="h-5 w-5 text-gray-600" />
+                  </button>
+                  <button
+                    onClick={() => setCurrentImageIndex((prev) => (prev === product.images!.length - 1 ? 0 : prev + 1))}
+                    className="absolute right-4 top-1/2 transform -translate-y-1/2 bg-white/80 hover:bg-white p-2 rounded-full transition-colors"
+                  >
+                    <ChevronRight className="h-5 w-5 text-gray-600" />
+                  </button>
+
+                  {/* Image Counter */}
+                  <div className="absolute bottom-4 right-4 bg-black/60 text-white px-3 py-1 rounded-full text-sm">
+                    {currentImageIndex + 1} / {product.images.length}
+                  </div>
+                </>
+              )}
             </div>
+
+            {/* Thumbnail Images - only show if multiple images */}
+            {product.images && product.images.length > 1 && (
+              <div className="grid grid-cols-5 gap-2">
+                {product.images.map((img, index) => (
+                  <button
+                    key={index}
+                    onClick={() => setCurrentImageIndex(index)}
+                    className={`relative rounded-lg overflow-hidden border-2 transition-all ${
+                      currentImageIndex === index ? 'border-[#2d5016]' : 'border-transparent hover:border-gray-300'
+                    }`}
+                  >
+                    <ImageWithFallback
+                      src={img}
+                      alt={`${product.name} - ${index + 1}`}
+                      className="w-full h-16 object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Product Details */}
@@ -189,7 +312,7 @@ export function ProductDetail({ productId, onPageChange }: ProductDetailProps) {
                     />
                   ))}
                   <span className="ml-2 font-medium">{product.rating}</span>
-                  <span className="text-gray-500">({product.reviews} reviews)</span>
+                  <span className="text-gray-500">({reviews.length} {reviews.length === 1 ? 'review' : 'reviews'})</span>
                 </div>
               </div>
 
@@ -309,63 +432,110 @@ export function ProductDetail({ productId, onPageChange }: ProductDetailProps) {
             <Tabs defaultValue="description">
               <TabsList className="grid w-full grid-cols-3">
                 <TabsTrigger value="description">Description</TabsTrigger>
-                <TabsTrigger value="reviews">Reviews ({product.reviews})</TabsTrigger>
+                <TabsTrigger value="reviews">Reviews ({reviews.length})</TabsTrigger>
                 <TabsTrigger value="shipping">Shipping & Returns</TabsTrigger>
               </TabsList>
               
               <TabsContent value="description" className="mt-6 space-y-4">
                 <p className="text-gray-700 leading-relaxed">{product.description}</p>
-                <div>
-                  <h3 className="font-semibold mb-3">Key Features:</h3>
-                  <ul className="space-y-2">
-                    <li className="flex items-start space-x-2">
-                      <span className="w-1.5 h-1.5 bg-[#2d5016] rounded-full mt-2 flex-shrink-0" />
-                      <span className="text-gray-700">100% authentic handmade product</span>
-                    </li>
-                    <li className="flex items-start space-x-2">
-                      <span className="w-1.5 h-1.5 bg-[#2d5016] rounded-full mt-2 flex-shrink-0" />
-                      <span className="text-gray-700">High-quality materials</span>
-                    </li>
-                    <li className="flex items-start space-x-2">
-                      <span className="w-1.5 h-1.5 bg-[#2d5016] rounded-full mt-2 flex-shrink-0" />
-                      <span className="text-gray-700">Traditional craftsmanship</span>
-                    </li>
-                  </ul>
-                </div>
+                {product.features && product.features.length > 0 && (
+                  <div>
+                    <h3 className="font-semibold mb-3">Key Features:</h3>
+                    <ul className="space-y-2">
+                      {product.features.map((feature: string, index: number) => (
+                        <li key={index} className="flex items-start space-x-2">
+                          <span className="w-1.5 h-1.5 bg-[#2d5016] rounded-full mt-2 flex-shrink-0" />
+                          <span className="text-gray-700">{feature}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </TabsContent>
               
               <TabsContent value="reviews" className="mt-6 space-y-6">
-                {reviews.map((review) => (
-                  <div key={review.id} className="border-b border-gray-200 pb-6 last:border-b-0">
-                    <div className="flex items-start justify-between mb-3">
-                      <div>
-                        <div className="flex items-center space-x-2 mb-1">
-                          <span className="font-medium">{review.name}</span>
-                          {review.verified && (
+                {reviewsLoading ? (
+                  <div className="text-center py-8">
+                    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#2d5016] mx-auto mb-4"></div>
+                    <p className="text-gray-600">Loading reviews...</p>
+                  </div>
+                ) : reviews.length === 0 ? (
+                  <div className="text-center py-12">
+                    <Star className="h-16 w-16 text-gray-300 mx-auto mb-4" />
+                    <h3 className="font-semibold mb-2">No reviews yet</h3>
+                    <p className="text-gray-600">Be the first to review this product!</p>
+                  </div>
+                ) : (
+                  reviews.map((review) => (
+                    <div key={review.id} className="border-b border-gray-200 pb-6 last:border-b-0">
+                      <div className="flex items-start justify-between mb-3">
+                        <div>
+                          <div className="flex items-center space-x-2 mb-1">
+                            <span className="font-medium">
+                              {review.users?.first_name && review.users?.last_name 
+                                ? `${review.users.first_name} ${review.users.last_name}` 
+                                : review.users?.email || 'Anonymous'}
+                            </span>
                             <Badge variant="secondary" className="text-xs">Verified Purchase</Badge>
-                          )}
-                        </div>
-                        <div className="flex items-center space-x-2">
-                          <div className="flex space-x-1">
-                            {[...Array(5)].map((_, i) => (
-                              <Star
-                                key={i}
-                                className={`h-4 w-4 ${
-                                  i < review.rating ? 'text-yellow-400 fill-current' : 'text-gray-300'
-                                }`}
-                              />
-                            ))}
                           </div>
-                          <span className="text-sm text-gray-500">{review.date}</span>
+                          <div className="flex items-center space-x-2">
+                            <div className="flex space-x-1">
+                              {[...Array(5)].map((_, i) => (
+                                <Star
+                                  key={i}
+                                  className={`h-4 w-4 ${
+                                    i < review.rating ? 'text-yellow-400 fill-current' : 'text-gray-300'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            <span className="text-sm text-gray-500">
+                              {new Date(review.created_at).toLocaleDateString()}
+                            </span>
+                          </div>
                         </div>
                       </div>
+                      <p className="text-gray-700">{review.comment}</p>
                     </div>
-                    <p className="text-gray-700 mb-3">{review.comment}</p>
-                    <button className="text-sm text-gray-500 hover:text-[#2d5016]">
-                      Helpful ({review.helpful})
-                    </button>
+                  ))
+                )}
+                {user && (
+                  <div className="mt-8">
+                    <h3 className="font-semibold mb-3">Submit a Review</h3>
+                    <div className="flex items-center space-x-4 mb-4">
+                      <span className="text-sm text-gray-600">Your Rating:</span>
+                      <div className="flex space-x-1">
+                        {[...Array(5)].map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`h-7 w-7 cursor-pointer transition-all hover:scale-110 ${
+                              i < newReview.rating ? 'text-yellow-400 fill-current' : 'text-gray-300 hover:text-yellow-200'
+                            }`}
+                            onClick={() => {
+                              setNewReview({ ...newReview, rating: i + 1 });
+                              console.log('⭐ Rating set to:', i + 1);
+                            }}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-sm font-medium text-[#2d5016]">{newReview.rating}/5</span>
+                    </div>
+                    <Textarea
+                      value={newReview.comment}
+                      onChange={(e) => setNewReview({ ...newReview, comment: e.target.value })}
+                      placeholder="Write your review here..."
+                      className="w-full h-24"
+                    />
+                    <Button
+                      size="sm"
+                      className="mt-4 bg-[#2d5016] hover:bg-[#1f3810] text-white"
+                      onClick={handleReviewSubmit}
+                      disabled={submittingReview}
+                    >
+                      {submittingReview ? 'Submitting...' : 'Submit Review'}
+                    </Button>
                   </div>
-                ))}
+                )}
               </TabsContent>
               
               <TabsContent value="shipping" className="mt-6 space-y-4">

@@ -42,14 +42,16 @@ export function ProductListing({ onPageChange }: ProductListingProps) {
   // Load products on component mount
   useEffect(() => {
     loadProducts();
-  }, [selectedCategories, sortBy]);
+  }, [selectedCategories]); // Removed sortBy since we sort client-side now
 
   const loadProducts = async () => {
     setLoading(true);
     setError(null);
     try {
+      console.log('🔍 Loading products with filters:', { selectedCategories });
       const category = selectedCategories.length > 0 ? selectedCategories[0] : undefined;
       const result = await productAPI.getProducts({ category });
+      console.log(`✅ Loaded ${result.products.length} products`);
       setProducts(result.products);
     } catch (err) {
       setError('Failed to load products');
@@ -170,6 +172,52 @@ export function ProductListing({ onPageChange }: ProductListingProps) {
       </CardContent>
     </Card>
   );
+
+  // Filter and sort products client-side for better performance
+  const filteredProducts = React.useMemo(() => {
+    let filtered = [...products];
+    
+    // Apply category filter
+    if (selectedCategories.length > 0) {
+      filtered = filtered.filter(p => 
+        selectedCategories.some(cat => 
+          p.category?.toLowerCase() === cat.toLowerCase()
+        )
+      );
+    }
+    
+    // Apply price range filter
+    filtered = filtered.filter(p => 
+      p.price >= priceRange[0] && p.price <= priceRange[1]
+    );
+    
+    // Apply sorting
+    switch (sortBy) {
+      case 'price-low':
+        filtered.sort((a, b) => a.price - b.price);
+        break;
+      case 'price-high':
+        filtered.sort((a, b) => b.price - a.price);
+        break;
+      case 'rating':
+        filtered.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+        break;
+      case 'newest':
+        // Assuming products come sorted by newest by default
+        break;
+      case 'popular':
+      default:
+        // Sort by rating and reviews
+        filtered.sort((a, b) => {
+          const aScore = (a.rating || 0) * (a.reviews || 0);
+          const bScore = (b.rating || 0) * (b.reviews || 0);
+          return bScore - aScore;
+        });
+        break;
+    }
+    
+    return filtered;
+  }, [products, selectedCategories, priceRange, sortBy]);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -313,7 +361,7 @@ export function ProductListing({ onPageChange }: ProductListingProps) {
                   Try Again
                 </Button>
               </div>
-            ) : products.length === 0 ? (
+            ) : filteredProducts.length === 0 ? (
               <div className="text-center py-12">
                 <p className="text-gray-500">No products found matching your criteria.</p>
               </div>
@@ -323,7 +371,7 @@ export function ProductListing({ onPageChange }: ProductListingProps) {
                   ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3' 
                   : 'grid-cols-1'
               }`}>
-                {products.map((product) => (
+                {filteredProducts.map((product) => (
                   <ProductCard key={product.id} product={product} />
                 ))}
               </div>

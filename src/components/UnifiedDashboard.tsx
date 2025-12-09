@@ -4,7 +4,7 @@ import { Button } from './ui/button';
 import { Card, CardContent } from './ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { useAuth } from '../lib/AuthContext';
-import { SellerDashboard } from './SellerDashboard';
+import { SellerDashboard } from './SellerDashboard_NEW';
 import { BookSellerDashboard } from './BookSellerDashboard';
 import { AccountPage } from './AccountPage';
 

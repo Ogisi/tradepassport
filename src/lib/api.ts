@@ -13,12 +13,15 @@ export interface Product {
   rating: number;
   reviews: number;
   image: string;
+  images?: string[]; // Array of product images
   seller: string;
   location: string;
   category: string;
   featured?: boolean;
   description?: string;
   stock?: number;
+  features?: string[]; // Key features editable by seller
+  stockCount?: number;
 }
 
 export interface User {
@@ -254,8 +257,31 @@ export const productAPI = {
         throw new Error('Product not found');
       }
 
-      console.log('✅ Got product from database:', data[0]);
-      return data[0];
+      const product = data[0];
+      
+      // Parse images if it's a JSON string
+      if (product.images && typeof product.images === 'string') {
+        try {
+          product.images = JSON.parse(product.images);
+        } catch (e) {
+          console.warn('Failed to parse images JSON, treating as single image');
+          product.images = [product.image];
+        }
+      } else if (!product.images) {
+        product.images = [product.image];
+      }
+      
+      // Parse features if it's a JSON string
+      if (product.features && typeof product.features === 'string') {
+        try {
+          product.features = JSON.parse(product.features);
+        } catch (e) {
+          console.warn('Failed to parse features JSON');
+        }
+      }
+
+      console.log('✅ Got product from database:', product);
+      return product;
     } catch (error) {
       console.error('❌ Failed to fetch product:', error);
       throw error;

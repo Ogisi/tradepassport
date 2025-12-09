@@ -45,13 +45,22 @@ export async function uploadFile(
     const fileName = `${sanitizedName}-${timestamp}-${randomString}.${extension}`;
     const filePath = folder ? `${folder}/${fileName}` : fileName;
     
-    // Upload to Supabase Storage
-    const { data, error } = await supabase.storage
+    console.log(`📁 File path: ${filePath}, Size: ${file.size} bytes`);
+    
+    // Upload to Supabase Storage with timeout
+    const uploadPromise = supabase.storage
       .from(bucket)
       .upload(filePath, file, {
         cacheControl: '3600',
         upsert: false
       });
+    
+    // Add 30-second timeout
+    const timeoutPromise = new Promise((_, reject) => 
+      setTimeout(() => reject(new Error('Upload timeout after 30 seconds')), 30000)
+    );
+    
+    const { data, error } = await Promise.race([uploadPromise, timeoutPromise]) as any;
     
     if (error) {
       console.error('❌ Upload error:', error);

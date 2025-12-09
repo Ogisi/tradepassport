@@ -1,306 +1,302 @@
-# Flutterwave Integration - Testing Guide
+# Testing Guide for TradePassport Fixes
 
-## Quick Start Testing
+## Overview
+This guide will help you test the three critical fixes that were just implemented:
+1. **Multiple Product Images** with carousel
+2. **Reviews** - posting and display
+3. **Admin Panel** - Bank Accounts and Transactions
 
-### Step 1: Add Items to Cart
-1. Navigate to the Products page
-2. Add 1-2 products to your cart
-3. Click the cart icon to view cart
+---
 
-### Step 2: Proceed to Checkout
-1. Click "Checkout" from the cart page
-2. Fill in delivery information:
-   - **Full Name**: Test User
-   - **Email**: test@example.com
-   - **Phone**: +234 800 123 4567
-   - **Street**: 123 Test Street
-   - **City**: Lagos
-   - **Country**: Nigeria (or any country)
-   - **Postal Code**: 100001
+## 🖼️ FIX 1: Multiple Product Images
 
-3. Select a shipping method (DHL Express is pre-selected)
-4. Flutterwave should be pre-selected as payment method
-5. Review the order total
+### What Was Fixed:
+- SellerDashboard now accepts multiple file uploads
+- Images stored as JSON array in database
+- ProductDetail shows carousel with arrows, counter, and thumbnails
+- Added extensive debugging logs
 
-### Step 3: Place Order & Initialize Payment
-1. Click "Place Order & Pay $XXX.XX"
-2. Watch the browser console for logs:
-   ```
-   💳 Initializing Flutterwave payment...
-   Order Details: {...}
-   ✅ Payment initialized: {...}
-   🔗 Redirecting to: https://checkout.flutterwave.com/...
-   ```
-3. You'll be redirected to Flutterwave's checkout page
+### How to Test:
 
-### Step 4: Complete Payment on Flutterwave (TEST MODE)
+#### Step 1: Upload a Product with Multiple Images
+1. Login as a seller (or create seller account)
+2. Go to **Seller Dashboard**
+3. Click "Add Product" button
+4. Fill in product details
+5. **IMPORTANT**: In the image upload field:
+   - Click "Choose File"
+   - Hold **Ctrl** (Windows) or **Cmd** (Mac)
+   - Select **3-5 images**
+   - You should see "X image(s) selected"
+6. Submit the product
 
-You'll see Flutterwave's payment page with multiple options:
-
-#### Option A: Test Card Payment (Recommended)
-1. Click "Pay with Card"
-2. Use these **TEST** card details:
-   - **Card Number**: `5531 8866 5214 2950`
-   - **CVV**: `564`
-   - **Expiry**: Any future date (e.g., `12/26`)
-   - **PIN**: `3310`
-   
-3. Click "Pay Now"
-4. Complete 3D Secure authentication (test mode)
-5. Payment will be successful
-
-#### Option B: Test Bank Transfer
-1. Click "Pay with Bank Transfer"
-2. Follow the test instructions
-3. Mock transfer will be completed instantly
-
-#### Option C: Test USSD
-1. Click "Pay with USSD"
-2. Select any bank
-3. Test USSD code will be shown
-4. Payment completes automatically in test mode
-
-### Step 5: Verify Payment & View Order
-1. After successful payment, you'll be redirected back to TradePassport
-2. URL will contain: `?page=order-confirmation&orderId=xxx&status=successful&transaction_id=xxx`
-3. The Order Confirmation page will:
-   - Show "Order Confirmed!" message
-   - Display "Verifying payment..." loading indicator
-   - Then show "Payment verified by Flutterwave" badge (green)
-4. Browser console will show:
-   ```
-   🔍 Verifying payment: {...}
-   ✅ Payment verification result: {...}
-   ```
-
-## Testing Failed Payments
-
-### Test Card - Insufficient Funds
-1. Follow steps 1-3 above
-2. At Flutterwave checkout, use:
-   - **Card Number**: `5531 8866 5214 2950`
-   - **CVV**: `000` (not 564)
-3. Payment will fail with "Insufficient funds"
-4. User stays on Flutterwave page
-5. Can retry with correct details
-
-### Test Card - Declined
-1. Follow steps 1-3 above
-2. At Flutterwave checkout, use:
-   - **Card Number**: `5531 8866 5214 2950`
-   - **CVV**: `606`
-3. Payment will be declined
-4. User stays on Flutterwave page
-
-## Testing Different Currencies
-
-### Change Currency (Future Feature)
-Currently defaulted to USD. To test other currencies:
-1. Modify Checkout.tsx line ~257 to use different currency
-2. Options: NGN, GBP, EUR, CAD, etc.
-3. Commission will auto-calculate based on currency
-
-Example:
-```typescript
-currency: 'NGN', // Nigeria Naira
-currency: 'GBP', // British Pound
-currency: 'EUR', // Euro
+#### Step 2: Check Console Logs
+After submitting, check browser console (F12) for:
+```
+📤 Product data being sent to database:
+  imagesType: "object"
+  imagesLength: 5  ← Should be > 1
+  imagesValue: ["url1", "url2", "url3"...]
 ```
 
-## Console Logs to Monitor
+#### Step 3: Approve Product
+1. Login as admin
+2. Go to **Admin Panel** → **Product Approval** tab
+3. Approve your product
 
-### During Checkout:
+#### Step 4: View Product Detail Page
+1. Browse to the product detail page
+2. **You should see:**
+   - ✅ Left/Right arrow buttons on main image
+   - ✅ Image counter (e.g., "1 / 5")
+   - ✅ Thumbnail grid below main image
+   - ✅ Click thumbnails to change main image
+   - ✅ Click arrows to navigate
+
+### Debugging:
+If images not showing correctly:
+1. Go to **Admin Panel** → **Debug** tab
+2. Click "Run Tests"
+3. Check the "Products Test" section:
+   - Images Type should be "object"
+   - Is Array should be "Yes"
+   - Value should show array of URLs
+
+---
+
+## ⭐ FIX 2: Reviews - Interactive Stars & Display
+
+### What Was Fixed:
+- Reviews now show immediately after posting
+- Star rating is larger (h-6 instead of h-4)
+- Stars have `cursor-pointer` class
+- Star hover effects added
+- Review count uses actual `reviews.length`
+- Reload both reviews and product data after submit
+
+### How to Test:
+
+#### Step 1: Post a Review
+1. Login as a customer
+2. Go to any product detail page
+3. Scroll to **Reviews** tab
+4. **Test the stars:**
+   - Hover over stars - should change color
+   - Click on 3rd star - should show "3/5"
+   - Stars should be clickable
+5. Type a comment
+6. Click "Submit Review"
+
+#### Step 2: Verify Display
+After submitting, you should see:
+- ✅ "Review submitted successfully!" toast
+- ✅ Your review appears immediately in the list
+- ✅ Review count updates: "Reviews (1)" → "Reviews (2)"
+- ✅ Your name and comment are shown
+- ✅ Star rating is displayed
+
+#### Step 3: Check Console
+Look for these logs:
 ```
-💳 Initializing Flutterwave payment...
-Order Details: {
-  orderId: "ORD-1234567890",
-  amount: 287.45,
-  currency: "USD",
-  email: "test@example.com",
-  name: "Test User"
-}
-✅ Payment initialized: {
-  success: true,
-  paymentUrl: "https://checkout.flutterwave.com/...",
-  reference: "ORD-1234567890"
-}
-🔗 Redirecting to: https://checkout.flutterwave.com/...
+✅ Loaded reviews: [array of review objects]
+📦 Loaded product data: {product object}
 ```
 
-### After Returning from Flutterwave:
-```
-🔍 Verifying payment: {
-  status: "successful",
-  txRef: "ORD-1234567890",
-  transactionId: "12345"
-}
-✅ Payment verification result: {
-  success: true,
-  status: "successful",
-  amount: 287.45,
-  currency: "USD",
-  reference: "ORD-1234567890",
-  paymentType: "card"
-}
-```
+### Debugging:
+If reviews not appearing:
+1. Check console for "Error loading reviews"
+2. Go to **Admin Panel** → **Debug** tab
+3. Click "Run Tests"
+4. Check "Reviews Test" section
+5. Verify user has `first_name` and `last_name` in database
 
-## Commission Testing
+---
 
-### Test Marketplace Product Commission (10%)
-1. Add a regular product to cart (e.g., Kente Cloth - $89.99)
+## 🏦 FIX 3: Admin Panel - Bank Accounts & Transactions
+
+### What Was Fixed:
+- AdminBankAccounts component properly loads data
+- TransactionMonitor component in place
+- Both use correct Supabase queries
+- Added debug tools
+
+### How to Test Bank Accounts:
+
+#### Step 1: Add Bank Account as Seller
+1. Login as a seller
+2. Go to **Seller Dashboard** → **Settings** tab
+3. Scroll to "Bank Account for Payouts"
+4. Fill in:
+   - Bank Name: e.g., "First Bank"
+   - Account Number: e.g., "1234567890"
+   - Account Name: Your name
+   - Bank Code: e.g., "011"
+5. Click "Save Bank Account"
+6. Should see success message
+
+#### Step 2: View in Admin Panel
+1. Logout and login as admin
+2. Go to **Admin Panel** → **Bank Accounts** tab
+3. **You should see:**
+   - ✅ The bank account you just added
+   - ✅ Seller information
+   - ✅ Account details
+   - ✅ Created date
+
+### How to Test Transactions:
+
+#### Step 1: Create a Transaction
+1. As a customer, add items to cart
 2. Complete checkout
-3. Commission: $8.99 (10%)
-4. Seller receives: $81.00
+3. Order is created
 
-### Test Book Commission (3.5% + ₦200)
-1. Navigate to Books Marketplace
-2. Add a book to cart
-3. Complete checkout
-4. Commission calculated as:
-   - 3.5% of price
-   - Plus ₦200 converted to USD (~$0.13)
-5. Example: $20 book = $0.70 (3.5%) + $0.13 (₦200) = $0.83 commission
+#### Step 2: View in Admin Panel
+1. Login as admin
+2. Go to **Admin Panel** → **Transactions** tab
+3. **You should see:**
+   - ✅ List of transactions
+   - ✅ Payment status
+   - ✅ Amounts
+   - ✅ Seller information
 
-## API Endpoint Testing
+### Debugging:
+If bank accounts not showing:
+1. Go to **Admin Panel** → **Debug** tab
+2. Click "Run Tests"
+3. Check "Bank Accounts Test" section
+4. If count is 0, repeat Step 1 above
 
-### Manual Payment Initialization Test
-```bash
-curl -X POST https://rokffndborqhomhtnigc.supabase.co/functions/v1/make-server-b858397b/payments/initialize \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer mock-jwt-development-token" \
-  -d '{
-    "amount": 100.00,
-    "currency": "USD",
-    "email": "test@example.com",
-    "name": "Test User",
-    "phone": "+234 800 000 0000",
-    "orderId": "TEST-ORD-001",
-    "redirectUrl": "http://localhost:3000/order-confirmation",
-    "metadata": {
-      "test": true
-    }
-  }'
-```
+If transactions not showing:
+1. Check "Transactions Test" in Debug tab
+2. Verify orders exist in database
+3. Check console for API errors
 
-### Manual Payment Verification Test
-```bash
-curl -X GET https://rokffndborqhomhtnigc.supabase.co/functions/v1/make-server-b858397b/payments/verify/TRANSACTION_ID \
-  -H "Authorization: Bearer mock-jwt-development-token"
-```
+---
 
-### Commission Calculator Test
-```bash
-curl -X POST https://rokffndborqhomhtnigc.supabase.co/functions/v1/make-server-b858397b/payments/calculate-commission \
-  -H "Content-Type: application/json" \
-  -d '{
-    "amount": 100.00,
-    "currency": "USD",
-    "isBook": false
-  }'
-```
+## 🔧 Debug Tab Usage
 
-## Common Issues & Solutions
+The new **Debug** tab in Admin Panel is your best friend!
 
-### Issue: "Payment initialization failed"
+### How to Use:
+1. Go to **Admin Panel**
+2. Click **Debug** tab
+3. Click **"Run Tests"** button
+4. Review all sections:
+   - **Products Test**: Check image arrays
+   - **Reviews Test**: Check review data
+   - **Bank Accounts Test**: Check account data
+   - **Transactions Test**: Check transaction data
+
+### What to Look For:
+- ✅ Count > 0 means data exists
+- ❌ Red "Error" means database issue
+- Sample data shows structure
+
+---
+
+## 🚨 Common Issues & Solutions
+
+### Issue 1: Images showing as single image
+**Cause**: Images not being uploaded as array
 **Solution**: 
-- Check browser console for detailed error
-- Verify test credentials are correctly configured
-- Ensure internet connection is stable
-- Try refreshing the page and starting over
+- Make sure to select MULTIPLE files (Ctrl+Click)
+- Check console for "X image(s) selected"
+- If still not working, check database column type (should be JSONB)
 
-### Issue: "Payment verification failed"
+### Issue 2: Reviews count stays at 0
+**Cause**: Review submission not reloading data
 **Solution**:
-- Check that transaction_id is in URL
-- Verify you completed the payment on Flutterwave
-- Check browser console for specific error
-- Order is still created - payment can be verified manually
+- Check console for "Error submitting review"
+- Verify you're logged in
+- Check Debug tab → Reviews Test
+- Make sure user has first_name and last_name
 
-### Issue: Not redirected back to site
+### Issue 3: Bank accounts not showing
+**Cause**: No accounts added yet
 **Solution**:
-- Check redirect URL in console logs
-- Ensure no popup blockers are active
-- Manually copy the callback URL from Flutterwave page
-- Paste it in browser to return to site
+- Add bank account as seller first (see steps above)
+- Click "Refresh" button in Bank Accounts tab
+- Check Debug tab
 
-### Issue: "Mock payment URL" shown
+### Issue 4: Transactions not showing
+**Cause**: No orders/transactions created
 **Solution**:
-- This means Flutterwave API call failed
-- Check API credentials in flutterwave_service.tsx
-- Verify Flutterwave account is active
-- Check network connectivity
+- Create a test order as customer
+- Wait for order to process
+- Check Debug tab → Transactions Test
 
-## Test Checklist
+---
 
-- [ ] Products can be added to cart
-- [ ] Checkout page loads with cart items
-- [ ] All required fields validate correctly
-- [ ] Order is created in database
-- [ ] Payment initialization succeeds
-- [ ] Redirected to Flutterwave checkout
-- [ ] Test card payment completes successfully
-- [ ] Redirected back to TradePassport
-- [ ] Payment verification succeeds
-- [ ] Order confirmation displays correctly
-- [ ] Payment verified badge shows
-- [ ] Cart is cleared after successful order
-- [ ] Order appears in Orders page
-- [ ] Console logs show no errors
+## 📊 Console Log Reference
 
-## Going Live - Production Checklist
-
-Before using real payments:
-- [ ] Replace test keys with live Flutterwave keys
-- [ ] Move API keys to environment variables
-- [ ] Test with small real transactions
-- [ ] Set up webhook endpoint (if not already done)
-- [ ] Configure webhook URL in Flutterwave dashboard
-- [ ] Enable fraud detection rules
-- [ ] Set up payment monitoring/alerts
-- [ ] Test refund process
-- [ ] Configure seller payout schedule
-- [ ] Document payment reconciliation process
-- [ ] Train support team on payment issues
-- [ ] Set up customer payment FAQ
-
-## Support Resources
-
-- **Flutterwave Test Dashboard**: https://dashboard.flutterwave.com/dashboard/test
-- **API Documentation**: https://developer.flutterwave.com/docs
-- **Test Cards**: https://developer.flutterwave.com/docs/test-cards
-- **Support**: developers@flutterwavego.com
-
-## Test Data Summary
-
-### Test Card (Success):
-```
-Card: 5531 8866 5214 2950
-CVV: 564
-Expiry: 12/26 (any future date)
-PIN: 3310
+### Product Upload:
+```javascript
+📤 Product data being sent to database:
+  imagesType: "object"         // Must be "object" not "string"
+  imagesLength: 3              // Must be > 1 for carousel
+  imagesValue: Array(3)        // Actual URLs
 ```
 
-### Test Card (Insufficient Funds):
-```
-Card: 5531 8866 5214 2950
-CVV: 000
-```
-
-### Test Card (Declined):
-```
-Card: 5531 8866 5214 2950
-CVV: 606
+### Product Load:
+```javascript
+📦 Loaded product data: {...}
+📦 Product images: Array(3)
+📦 Images type: "object"
+📦 Is array? true
+📦 Images length: 3
 ```
 
-### Test User Details:
-```
-Name: Test User
-Email: test@example.com
-Phone: +234 800 123 4567
-Address: 123 Test Street, Lagos, Nigeria, 100001
+### Review Submit:
+```javascript
+✅ Loaded reviews: Array(2)
+📦 Loaded product data: {...}
 ```
 
 ---
 
-**Happy Testing! 🚀**
+## ✅ Success Checklist
 
-If you encounter any issues, check the browser console first for detailed error messages.
+Use this checklist to verify everything is working:
+
+### Images:
+- [ ] Can select multiple files during upload
+- [ ] See "X image(s) selected" message
+- [ ] Console shows imagesLength > 1
+- [ ] Product detail shows arrow buttons
+- [ ] Thumbnail grid appears
+- [ ] Can click thumbnails to change image
+- [ ] Image counter shows (e.g., "2 / 5")
+
+### Reviews:
+- [ ] Stars are clickable
+- [ ] Stars show hover effect
+- [ ] Rating shows as "X/5"
+- [ ] Can type comment
+- [ ] Submit shows success toast
+- [ ] Review appears immediately
+- [ ] Count updates in tab
+
+### Admin Panel:
+- [ ] Bank Accounts tab shows accounts
+- [ ] Transactions tab shows transactions
+- [ ] Debug tab runs tests
+- [ ] Refresh buttons work
+- [ ] No console errors
+
+---
+
+## 🆘 Still Having Issues?
+
+If you've followed all steps and something still isn't working:
+
+1. **Check browser console** (F12) for errors
+2. **Run Debug tests** in Admin Panel → Debug tab
+3. **Check FIXES_APPLIED.md** for technical details
+4. **Look for red error messages** in console
+5. **Verify Supabase connection** in Admin Panel → System tab
+
+Remember: Most issues are related to:
+- Not selecting multiple files (for images)
+- Database column types (JSONB vs TEXT)
+- Missing user data (first_name, last_name)
+- No data added yet (for bank accounts/transactions)

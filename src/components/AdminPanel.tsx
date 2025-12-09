@@ -27,6 +27,7 @@ import { StorageBucketChecker } from './StorageBucketChecker';
 import { QuickStorageTest } from './QuickStorageTest';
 import { BucketConfigChecker } from './BucketConfigChecker';
 import { BucketFixGuide } from './BucketFixGuide';
+import { DatabaseDebugger } from './DatabaseDebugger';
 import { Sparkles } from 'lucide-react';
 
 interface AdminPanelProps {
@@ -399,6 +400,10 @@ export function AdminPanel({ onPageChange }: AdminPanelProps) {
           <TabsTrigger value="system">
             <Server className="h-4 w-4 mr-2" />
             System
+          </TabsTrigger>
+          <TabsTrigger value="debug">
+            <Database className="h-4 w-4 mr-2" />
+            Debug
           </TabsTrigger>
         </TabsList>
 
@@ -1051,6 +1056,11 @@ export function AdminPanel({ onPageChange }: AdminPanelProps) {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* Debug Tab */}
+        <TabsContent value="debug">
+          <DatabaseDebugger />
         </TabsContent>
       </Tabs>
 

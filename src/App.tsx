@@ -8,7 +8,7 @@ import { ProductListing } from './components/ProductListing';
 import { ProductDetail } from './components/ProductDetail';
 import { Cart } from './components/Cart';
 import { Login } from './components/Login';
-import { SellerDashboard } from './components/SellerDashboard';
+import { SellerDashboard } from './components/SellerDashboard_NEW';
 import { About } from './components/About';
 import { Contact } from './components/Contact';
 import { AdminPanel } from './components/AdminPanel';

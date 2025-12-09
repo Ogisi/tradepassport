@@ -84,94 +84,165 @@ export function PublishDigitalProduct({ onPageChange }: PublishDigitalProductPro
   };
 
   const handleSubmit = async () => {
+    console.log('🚀 Starting digital product publish process...');
+    console.log('📋 Product type:', productType);
+    console.log('📋 Product data:', { 
+      title: productData.title, 
+      author: productData.author, 
+      category: productData.category,
+      price: productData.price,
+      hasCoverImage: !!productData.coverImage,
+      hasVideoFile: !!productData.videoFile,
+      termsAccepted: productData.termsAccepted
+    });
+    
     // Validate required fields
     if (!productData.title || !productData.author || !productData.category || !productData.description) {
+      console.log('❌ Validation failed: Missing required fields');
       toast.error('Please fill in all required fields');
       return;
     }
 
     if (!productData.price || parseFloat(productData.price) <= 0) {
+      console.log('❌ Validation failed: Invalid price');
       toast.error('Please enter a valid price');
       return;
     }
 
     if (!productData.termsAccepted) {
+      console.log('❌ Validation failed: Terms not accepted');
       toast.error('Please accept the terms and conditions');
       return;
     }
 
     if (!user) {
+      console.log('❌ Validation failed: User not logged in');
       toast.error('You must be logged in to publish products');
+      return;
+    }
+    
+    if (!productData.coverImage) {
+      console.log('❌ Validation failed: No cover image');
+      toast.error('Please upload a cover image');
+      return;
+    }
+
+    // Prevent double submission
+    if (loading) {
+      console.log('⚠️ Upload already in progress, ignoring duplicate request');
       return;
     }
 
     setLoading(true);
+    console.log('🔒 Upload locked, proceeding with publish...');
+    
     try {
       // Check seller verification status before proceeding
-      console.log('🔍 Checking seller verification status...');
+      console.log('🔍 Checking seller verification status for user:', user.id);
+      const startTime = Date.now();
       const { supabase } = await import('../lib/supabaseClient');
       
-      // Check if seller profile exists and is verified
-      const { data: sellerProfile, error: profileError } = await supabase
+      // Check if seller profile exists and is verified with timeout
+      console.log('📞 Querying seller_profiles table...');
+      const profileQueryPromise = supabase
         .from('seller_profiles')
         .select('verification_status')
         .eq('user_id', user.id)
         .single();
       
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Verification check timeout after 10 seconds')), 10000)
+      );
+      
+      const { data: sellerProfile, error: profileError } = await Promise.race([
+        profileQueryPromise,
+        timeoutPromise
+      ]) as any;
+      
+      const checkTime = Date.now() - startTime;
+      console.log(`✅ Verification check completed in ${checkTime}ms`);
+      
       if (profileError && profileError.code !== 'PGRST116') {
         // PGRST116 means no rows returned - we'll handle that below
         console.error('❌ Error checking seller profile:', profileError);
+        console.error('Error code:', profileError.code);
+        console.error('Error details:', profileError.details);
+        console.error('Error hint:', profileError.hint);
         throw new Error('Failed to verify seller status. Please try again.');
       }
       
       // If no profile exists or not verified, show appropriate error
       if (!sellerProfile) {
-        toast.error('You must complete seller verification before uploading digital products. Please submit your verification documents first.');
+        console.log('⚠️ No seller profile found for user');
+        toast.error('You must complete seller verification before uploading digital products. Please submit your verification documents first.', { duration: 5000 });
         setLoading(false);
         return;
       }
       
+      console.log('📋 Seller verification status:', sellerProfile.verification_status);
+      
       if (sellerProfile.verification_status === 'pending') {
-        toast.error('Your verification documents are pending review. You can upload products once your account is verified.');
+        console.log('⚠️ Seller verification is pending');
+        toast.error('Your verification documents are pending review. You can upload products once your account is verified.', { duration: 5000 });
         setLoading(false);
         return;
       }
       
       if (sellerProfile.verification_status === 'rejected') {
-        toast.error('Your verification was rejected. Please resubmit your documents to continue.');
+        console.log('⚠️ Seller verification was rejected');
+        toast.error('Your verification was rejected. Please resubmit your documents to continue.', { duration: 5000 });
         setLoading(false);
         return;
       }
       
       if (sellerProfile.verification_status !== 'verified') {
-        toast.error('You must complete seller verification before uploading digital products.');
+        console.log('⚠️ Seller is not verified, status:', sellerProfile.verification_status);
+        toast.error('You must complete seller verification before uploading digital products.', { duration: 5000 });
         setLoading(false);
         return;
       }
       
       console.log('✅ Seller is verified, proceeding with upload...');
       
-      // Upload cover image if provided (REQUIRED)
-      if (!productData.coverImage) {
-        toast.error('Please upload a cover image');
-        setLoading(false);
-        return;
-      }
-
+      // Upload cover image (REQUIRED)
       console.log('📤 Uploading cover image to Supabase Storage...');
+      console.log('📁 Cover image details:', {
+        name: productData.coverImage.name,
+        size: `${(productData.coverImage.size / 1024).toFixed(2)} KB`,
+        type: productData.coverImage.type
+      });
+      
+      toast.info('Uploading cover image...', { duration: 2000 });
+      const uploadStartTime = Date.now();
+      
       const { uploadDigitalProductCover } = await import('../lib/storageUpload');
       const coverUploadResult = await uploadDigitalProductCover(productData.coverImage, user.id);
       const coverImageUrl = coverUploadResult.url;
-      console.log('✅ Cover image uploaded:', coverImageUrl);
+      
+      const uploadTime = Date.now() - uploadStartTime;
+      console.log(`✅ Cover image uploaded successfully in ${uploadTime}ms:`, coverImageUrl);
+      toast.success('Cover image uploaded!', { duration: 1500 });
 
       // Upload video file if provided (for courses)
       let videoFileUrl = null;
       if (productData.videoFile) {
         console.log('📤 Uploading video file to Supabase Storage...');
+        console.log('📁 Video file details:', {
+          name: productData.videoFile.name,
+          size: `${(productData.videoFile.size / 1024 / 1024).toFixed(2)} MB`,
+          type: productData.videoFile.type
+        });
+        
+        toast.info('Uploading video file (this may take a while)...', { duration: 3000 });
+        const videoStartTime = Date.now();
+        
         const { uploadCourseVideo } = await import('../lib/storageUpload');
         const videoUploadResult = await uploadCourseVideo(productData.videoFile, user.id);
         videoFileUrl = videoUploadResult.url;
-        console.log('✅ Video file uploaded:', videoFileUrl);
+        
+        const videoTime = Date.now() - videoStartTime;
+        console.log(`✅ Video file uploaded successfully in ${videoTime}ms:`, videoFileUrl);
+        toast.success('Video uploaded!', { duration: 1500 });
       }
 
       // Prepare payload for digital_products table
@@ -213,49 +284,88 @@ export function PublishDigitalProduct({ onPageChange }: PublishDigitalProductPro
       }
 
       console.log('📦 Creating digital product in database...', digitalProductPayload);
+      toast.info('Saving product to database...', { duration: 2000 });
       
-      // Insert into digital_products table using Supabase client
-      const { data, error } = await supabase
+      const dbStartTime = Date.now();
+      
+      // Insert into digital_products table using Supabase client with timeout
+      const insertPromise = supabase
         .from('digital_products')
         .insert([digitalProductPayload])
         .select()
         .single();
+      
+      const insertTimeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Database insert timeout after 15 seconds')), 15000)
+      );
+      
+      const { data, error } = await Promise.race([
+        insertPromise,
+        insertTimeoutPromise
+      ]) as any;
+      
+      const dbTime = Date.now() - dbStartTime;
+      console.log(`⏱️ Database insert completed in ${dbTime}ms`);
 
       if (error) {
         console.error('❌ Database error:', error);
+        console.error('Error code:', error.code);
+        console.error('Error message:', error.message);
+        console.error('Error details:', error.details);
+        console.error('Error hint:', error.hint);
         
         // Check if it's an RLS policy error
         if (error.message && error.message.includes('row-level security')) {
           throw new Error('Permission denied: Your account must be verified to upload digital products. Please contact support if you believe this is an error.');
         }
         
+        // Check for column-related errors
+        if (error.message && error.message.includes('column')) {
+          throw new Error(`Database schema error: ${error.message}. Please contact support.`);
+        }
+        
         throw new Error(error.message || 'Failed to create digital product');
       }
       
       console.log('✅ Digital product saved to database:', data);
-      toast.success('Product submitted! It will appear in the marketplace after admin approval (usually 24-48 hours).');
+      toast.success('Product submitted! It will appear in the marketplace after admin approval (usually 24-48 hours).', { duration: 5000 });
       
       // Update user role if needed
       if (!user.isBookSeller) {
         console.log('📝 Updating user role to include book seller...');
-        await supabase
+        const roleUpdateResult = await supabase
           .from('users')
           .update({ is_book_seller: true })
           .eq('id', user.id);
+        
+        if (roleUpdateResult.error) {
+          console.error('⚠️ Failed to update user role:', roleUpdateResult.error);
+        } else {
+          console.log('✅ User role updated successfully');
+        }
         
         // Refresh user data from database to get updated role
         console.log('🔄 Refreshing user data...');
         await refreshUser();
       }
       
+      console.log('🏁 Digital product publish process complete!');
+      console.log('⏱️ Total time:', Date.now() - startTime, 'ms');
+      
       setTimeout(() => {
         onPageChange('dashboard');
       }, 2000);
     } catch (error: any) {
       console.error('❌ Error publishing product:', error);
-      toast.error(error?.message || 'Failed to publish product. Please try again.');
+      console.error('Error stack:', error.stack);
+      
+      const errorMessage = error?.message || 'Failed to publish product. Please try again.';
+      console.error('User-facing error message:', errorMessage);
+      
+      toast.error(errorMessage, { duration: 5000 });
     } finally {
       setLoading(false);
+      console.log('🔓 Upload lock released');
     }
   };
 

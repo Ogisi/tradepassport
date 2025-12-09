@@ -115,7 +115,7 @@ export function SellerVerificationAlert() {
           setAccountCreatedDate(createdDate);
           
           const now = new Date();
-          const diffTime = Math.abs(now.getTime() - createdDate.getTime());
+          const diffTime = now.getTime() - createdDate.getTime(); // Remove Math.abs to get actual time passed
           const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
           const remaining = Math.max(0, 7 - diffDays);
           setDaysRemaining(remaining);
